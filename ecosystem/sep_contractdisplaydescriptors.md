@@ -347,12 +347,6 @@ constrained `Symbol` type. The following rules apply:
   ellipsis.
 - It MUST NOT be able to introduce new lines or fields in the rendered layout.
 
-> **TODO (pre-submission draft):** the ASCII rule rejects any symbol written in
-> another script, and the protocol allows such symbols because `symbol()`
-> returns arbitrary bytes. Survey deployed tokens, including NFT collections,
-> for non-ASCII symbols and decide whether the rule should admit more than
-> ASCII.
-
 #### 3.2 `timestamp`
 
 Accepted spec types: `u64`, `timepoint`.
@@ -490,10 +484,10 @@ nodes (§5.2) and to Stellar Asset Contract calls (§5.3).
 1. If a field's path steps into a `vec` at an index outside it, past its end
    or, for a negative value, before its start, the field is omitted from the
    described view (it counts toward the omission indication of §5.1) and its
-   token path is not evaluated. A `tuple` or a
-   tuple struct that a path steps into MUST have exactly the number of elements
-   its spec declares. Any other traversal failure, including one on a
-   `token.path` or on the `auth` path, is a check failure.
+   token path is not evaluated. A `tuple` or a tuple struct that a path steps
+   into MUST have exactly the number of elements its spec declares. Any other
+   traversal failure, including one on a `token.path` or on the `auth` path, is
+   a check failure.
 1. The value a path ends at, for a field, a token reference or `auth`, MUST
    have the form below; for §5.3 a field's spec type is its positional type. A
    field whose path ends at any other spec type is not checked, nor is an
@@ -729,17 +723,15 @@ asset code, or `XLM` for the native asset (whose contract reports `native`).
 The wallet MUST obtain the `Asset` from a source it trusts or from the host,
 and MUST verify that the asset's contract ID (SHA-256 of a `HashIDPreimage` of
 type `ENVELOPE_TYPE_CONTRACT_ID` with `CONTRACT_ID_PREIMAGE_FROM_ASSET` and the
-network ID) equals the contract's ID before using its code and issuer. The
-issuer SHOULD be viewable. A `trust` call has no amount to carry the symbol, so
-for `trust` the wallet MUST display the asset code next to the contract ID.
-Symbol and issuer MUST NOT come from any other source; in particular a host
-MUST NOT be able to relabel the native asset.
-
-> **TODO (pre-submission draft):** an issued asset can reuse any code,
-> including `XLM` or `USDC`, and its Stellar Asset Contract passes the check
-> above, so `1 XLM` on screen need not be the native asset. Decide whether the
-> issuer of a non-native asset should be displayed together with its code (a
-> MUST) instead of only being viewable.
+network ID) equals the contract's ID before using its code and issuer. For an
+asset other than the native one, the wallet MUST display the issuer together
+with the code wherever it displays the code, including in an `amount` (§3.1).
+The issuer follows the address rule of §3.0: it MAY be abbreviated, or labelled
+from a trusted name source, as long as its full strkey remains viewable. A
+`trust` call has no amount to carry the symbol, so for `trust` the wallet MUST
+display the asset code next to the contract ID. Symbol and issuer MUST NOT come
+from any other source; in particular a host MUST NOT be able to relabel the
+native asset.
 
 Other Stellar Asset Contract functions are rendered raw under §6.
 
@@ -747,12 +739,6 @@ An `approve` with an amount of `0` revokes the allowance, and SEP-41 then lets
 `live_until_ledger` be `0` as well. It is rendered with the same descriptor, as
 `Approve token spending` with an allowance of `0`: an `intent` does not vary
 with values in this version. The same holds for Wasm SEP-41 tokens.
-
-> **TODO (pre-submission draft):** survey which other SAC functions users
-> actually sign and whether they need a built-in rendering. Candidates noted so
-> far: `transfer_from`/`burn_from` (spender-authorized, usually by a contract),
-> and the issuer-only functions `mint`, `clawback`, `set_admin`,
-> `set_authorized`.
 
 ### 6. Fallback
 
@@ -1004,7 +990,7 @@ Swap tokens
 Contract            CCPGFQUT…6V6B (full ID viewable)
 Function            swap_chained
 You pay             1 XLM
-Min. received       2.7796236 XRF
+Min. received       2.7796236 XRF (GCHI6I3X…TXRF)
 Account             GDM22NKY…5DHK
 Fee                 0%
 +2 more parameters  (token_in and swaps_chain, in the raw view)
@@ -1025,7 +1011,8 @@ nodes are described because the address at their `auth` path, `user` for
 transaction's source. The fee-bump's fee source is not shown as an authorizer;
 the inner transaction's source is. The `1 XLM` on both lines comes from §5.3's
 asset check (the asset hashes to `CAS3J7GY…XOWMA`), not from anything the host
-asserted.
+asserted. `XRF` is an issued asset, so its issuer, `GCHI6I3X…TXRF`, follows the
+code (§5.3).
 
 Much of the practical coverage of this SEP comes from this pattern: even where
 a protocol's own function is undescribed, the token `transfer` sub-invocation
@@ -1079,8 +1066,8 @@ addressed in a later version or in a separate SEP.
   symbols to tell instances apart.
 - **Stellar Asset Contracts: `transfer`, `approve`, `burn` and `trust` only.**
   Other SAC functions (`transfer_from`, `burn_from`, `mint`, `clawback`,
-  `set_admin`, `set_authorized`) are rendered raw with the §6 marker (see the
-  TODO in §5.3).
+  `set_admin`, `set_authorized`) are rendered raw with the §6 marker. Users
+  rarely sign them through a contract call (see Design Rationale).
 - **Every Wasm upgrade needs a new descriptor entry.** Binding to the Wasm hash
   is what makes a descriptor trustworthy, but it also means that an upgraded
   contract, or a CAP-85 fleet whose owner switched its executable, is
@@ -1197,6 +1184,18 @@ a parameter would mislead the user. `amount`, `timestamp`, `duration`,
 so far. The set is expected to grow, by the same criterion, as the survey in
 the §3 TODO is completed.
 
+**Why are symbols limited to printable ASCII?** The symbol is where a token
+names itself, and other scripts would bring confusable letters (a Cyrillic `С`
+in `USDС`) and bidirectional controls into that one place. No token in use
+needs them. Over the week of 25 November to 2 December 2026, every Wasm
+contract seen on the public network that exports `symbol()` returned printable
+ASCII: 101 contracts, three of them NFT contracts, found through every SEP-41
+`transfer` event of the week and through the sample described under the Stellar
+Asset Contracts question below. The only symbols longer than 32 bytes, six of
+them, were each the token's own contract ID. A Stellar Asset Contract's symbol
+is its asset code, which the protocol limits to ASCII letters and digits. A
+later version can widen the rule if that changes.
+
 **Why does `auth` name the authorizing argument?** Inferring the authorization
 shape from the argument count and types fails on the first real case, the one
 described in §2, where the count and types are the same but the meaning
@@ -1249,7 +1248,35 @@ sample of mainnet traffic showed SAC `burn` to be the most frequent
 authorization node of all, produced by staking flows that burn a token through
 its SAC. `trust` is included because a new holder signs it to open a trustline
 from a contract call, as in the SEP-61 onboarding flow. It had not yet appeared
-in that sample.
+in that sample, and appears once in the larger one below.
+
+The other SAC functions have no built-in rendering. In a larger sample (every
+transaction of 1,200 ledgers spread over the week of 25 November to 2 December
+2026, among them 123,316 successful ones with a contract call), users signed
+SAC `burn` (2,802 distinct signers), `transfer` (525), `approve` (10), `trust`
+(1) and `mint` (1, an issuer minting two of its own assets), and nobody signed
+`transfer_from`, `burn_from`, `clawback`, `set_admin` or `set_authorized`. The
+Stellar Asset Contract events of the whole week, each traced to the operation
+that emitted it, show where the issuer functions are used. All 133,762
+`clawback` events and all but 10 of the 138,817 `set_authorized` events came
+from classic operations, which are out of scope (§5.1). The other 10 were made
+by a contract acting as the asset's admin, with no authorization entry for
+them. `set_admin` was called 4 times, each as a root call signed by the asset's
+issuer, which was its admin. These functions are issuer tools that few users
+sign through a contract call, and the raw view of §6 serves them.
+
+**Why display the issuer with the code?** The hash check proves which asset a
+contract holds, not that the asset is the one its code suggests: any account
+can issue an asset under any code and deploy its Stellar Asset Contract. On 2
+December 2026 the public network had 558 issued assets with the code `USDC`, 7
+of them with a deployed contract, 14 contracts for assets named `BTC`, and 3
+for assets named `XLM`, none of them the native asset. `EURC` has contracts for
+two widely held assets, from issuers that declare circle.com and mykobo.co as
+their home domains (57,505 and 12,817 trustlines). Even the `XRF` of the
+example above has a second contract from another issuer. A code alone does not
+identify an asset, and an issuer that is only viewable is easy to miss. Showing
+it next to the code, abbreviated or labelled as §3.0 allows, costs a few
+characters and makes a same-code asset visible.
 
 **Why English only?** Localized intents would multiply the curation work and
 complicate hardware-wallet storage. They would also need a review process for
@@ -1303,7 +1330,9 @@ governed before anyone has published a descriptor would hold the format back.
   symbols with unsafe characters to be rejected and long ones truncated, and
   unresolved amounts to be marked as raw units. Wallets SHOULD prefer curated
   token lists. For Stellar Asset Contracts, §5.3 requires the asset to hash to
-  the contract ID so that a host cannot relabel one asset as another.
+  the contract ID so that a host cannot relabel one asset as another. The check
+  does not stop an issuer from choosing a well-known code, so §5.3 also
+  requires the issuer to be displayed with the code.
 - **Address substitution.** Labels from an address book or name service can be
   poisoned. The requirement to keep the full strkey viewable exists so a user
   can verify the counterparty independently of any label.
