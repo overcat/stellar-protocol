@@ -1304,13 +1304,17 @@ contract holds, not that the asset is the one its code suggests: any account
 can issue an asset under any code and deploy its Stellar Asset Contract. On 2
 December 2026 the public network had 558 issued assets with the code `USDC`, 7
 of them with a deployed contract, 14 contracts for assets named `BTC`, and 3
-for assets named `XLM`, none of them the native asset. `EURC` has contracts for
-two widely held assets, from issuers that declare circle.com and mykobo.co as
-their home domains (57,505 and 12,817 trustlines). Even the `XRF` of the
-example above has a second contract from another issuer. A code alone does not
-identify an asset, and an issuer that is only viewable is easy to miss. Showing
-it next to the code, abbreviated or labelled as §3.0 allows, costs a few
-characters and makes a same-code asset visible.
+for assets named `XLM`, none of them the native asset. These counts include
+contracts whose instance is archived: on 11 December, 3 of the 7, 12 of the 14
+and 2 of the 3 were. Horizon does not list a contract for those assets, but a
+simulated call to each archived contract succeeded, with the contract listed
+for restoration, so a wallet can still be asked to sign a call to one. `EURC`
+has contracts for two widely held assets, from issuers that declare circle.com
+and mykobo.co as their home domains (57,505 and 12,817 trustlines). Even the
+`XRF` of the example above has a second contract from another issuer. A code
+alone does not identify an asset, and an issuer that is only viewable is easy
+to miss. Showing it next to the code, abbreviated or labelled as §3.0 allows,
+costs a few characters and makes a same-code asset visible.
 
 **Why English only?** Localized intents would multiply the curation work and
 complicate hardware-wallet storage. They would also need a review process for
