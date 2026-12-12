@@ -295,6 +295,13 @@ view of a described call (§5.1) are rendered raw:
 - Integers render as decimal integers.
 - Everything else renders in the wallet's existing representation.
 
+A `string` or `symbol` value is text chosen by whoever built the transaction,
+and its XDR form can hold any bytes. However a wallet renders it, the value
+MUST NOT be able to introduce new lines or fields in the rendered layout, for
+example by showing every byte outside printable ASCII (U+0020 to U+007E) in an
+escaped form. A long value MAY be shortened on screen only if the full value
+remains viewable.
+
 #### 3.1 `amount`
 
 Accepted spec types: `i128`, `u128`, `i64`, `u64`, `i32`, `u32`.
@@ -1360,6 +1367,13 @@ governed before anyone has published a descriptor would hold the format back.
   the contract ID so that a host cannot relabel one asset as another. The check
   does not stop an issuer from choosing a well-known code, so §5.3 also
   requires the issuer to be displayed with the code.
+- **Text arguments.** A `string` argument is set by whoever built the
+  transaction and can hold any bytes. Rendered as it is, one with line breaks
+  could draw what looks like another labelled line under a described call. §3.0
+  therefore forbids a text value from introducing lines or fields. The rule
+  costs honest callers nothing: in the sample used for the formats question
+  (see Design Rationale), 53 of the 282 functions took text, and all 214 values
+  read were printable ASCII, the longest 205 bytes.
 - **Address substitution.** Labels from an address book or name service can be
   poisoned. The requirement to keep the full strkey viewable exists so a user
   can verify the counterparty independently of any label.
