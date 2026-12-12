@@ -279,12 +279,9 @@ omitted field rather than an error.
 A format changes how the described view shows a value. The value itself MUST
 remain viewable in the raw view (§5.1).
 
-> **TODO (pre-submission draft):** this version defines six formats, `amount`,
-> `timestamp`, `duration`, `percent`, `bool` and `enum`, chosen from the
-> token-transfer, swap, lending and locking call shapes surveyed so far. Before
-> formal submission, survey deployed Soroban contracts for other parameter
-> kinds whose raw rendering misleads users (byte strings, …) and decide which,
-> if any, earn a format in v1.
+This version defines six formats: `amount`, `timestamp`, `duration`, `percent`,
+`bool` and `enum`. Design Rationale explains how they were chosen and which
+kinds of values were left without one.
 
 #### 3.0 Raw rendering
 
@@ -297,6 +294,13 @@ view of a described call (§5.1) are rendered raw:
   viewable.
 - Integers render as decimal integers.
 - Everything else renders in the wallet's existing representation.
+
+A `string` or `symbol` value is text chosen by whoever built the transaction,
+and its XDR form can hold any bytes. However a wallet renders it, the value
+MUST NOT be able to introduce new lines or fields in the rendered layout, for
+example by showing every byte outside printable ASCII (U+0020 to U+007E) in an
+escaped form. A long value MAY be shortened on screen only if the full value
+remains viewable.
 
 #### 3.1 `amount`
 
@@ -1039,14 +1043,27 @@ addressed in a later version or in a separate SEP.
   curator has to list each position up to a maximum of their choosing. A
   lending pool's `Vec<Request>` with up to four requests takes four sets of
   fields, for example. Elements beyond the maximum appear only in the raw view.
-  A per-element construct like ERC-7730's `[]` is deferred until
-  variable-length arguments prove common enough to justify it.
+  A per-element construct like ERC-7730's `[]` is deferred. Vectors themselves
+  are common: in the sample used for the formats question (see Design
+  Rationale), 112 of the 282 functions had a value in a vector, and for 32 of
+  them it was a token quantity. Most are short, though: of the 470 vectors in
+  the calls that were read, 406 had four elements or fewer, and the longest
+  had 26. Values that a format could serve but that sit in an `option` or in a
+  union case were rare (22 functions, 19 signers), and no function declared a
+  `map`.
 - **The token must be in the arguments.** An amount cannot use the `amount`
   format when its token is determined by contract instance state. Examples are
   a single-token staking contract that stores its token at construction, and a
   pool whose `swap` takes indices into its own token list. In practice the
   `transfer` sub-invocation in the authorization tree shows the real token and
-  amount.
+  amount. The case is frequent. Of the 126 functions in that sample that take a
+  token quantity, 41 authorized a token function for a token that was not in
+  their arguments, among them the most signed function of the sample (7,687
+  signers), and 22 more had no token contract anywhere in the call. For 39 the
+  token could be named: the call was itself a token function, or every token
+  moved below it was in the arguments. The other 24 authorized nothing below
+  the call, but a token contract was among the arguments or was the called
+  contract itself.
 - **English only.** `intent` and `label` are ASCII English and there is no
   localization mechanism. This is a cost for users who do not read English (see
   Design Rationale). Intent identifiers are an open item (see the TODO in §2).
@@ -1180,9 +1197,26 @@ Limitations.
 
 **Why so few formats?** A format is included only when showing the raw value of
 a parameter would mislead the user. `amount`, `timestamp`, `duration`,
-`percent`, `bool` and `enum` meet that criterion for the call shapes surveyed
-so far. The set is expected to grow, by the same criterion, as the survey in
-the §3 TODO is completed.
+`percent`, `bool` and `enum` meet that criterion. To look for others, every
+Wasm function called or authorized in the sample described under the Stellar
+Asset Contracts question below was followed down to the values it takes,
+through structs, tuples and vectors: 282 functions, signed by 9,545 addresses.
+Kinds were told apart by spec type and parameter name, so the counts are
+indicative.
+
+Most of what these functions take, besides addresses and the six kinds above,
+is best shown raw: identifiers, counters and similar integers such as `nonce`
+or `index` (61 functions), 32-byte digests and identifiers such as `hash` or
+`salt` (43), signatures (12) and other byte strings (34). Prices and price
+bounds come in each protocol's own fixed-point form, such as
+`sqrt_price_limit_x96` or a tick (45 functions, 320 signers), and no rule
+shared by these protocols turns them into a readable price. The kinds a format
+could serve are rare: a time in milliseconds (6 functions, 8 signers), a ledger
+sequence number like the `live_until_ledger` of `approve` (6 functions, 5
+signers), a 32-byte public key (8 functions, 49 signers), and a 32-byte address
+on another network, such as the recipient of a bridge transfer (5 functions, 13
+signers). None is common enough yet to define a format from, so this version
+adds none. These four are the candidates for a later version.
 
 **Why are symbols limited to printable ASCII?** The symbol is where a token
 names itself, and other scripts would bring confusable letters (a Cyrillic `С`
@@ -1270,13 +1304,17 @@ contract holds, not that the asset is the one its code suggests: any account
 can issue an asset under any code and deploy its Stellar Asset Contract. On 2
 December 2026 the public network had 558 issued assets with the code `USDC`, 7
 of them with a deployed contract, 14 contracts for assets named `BTC`, and 3
-for assets named `XLM`, none of them the native asset. `EURC` has contracts for
-two widely held assets, from issuers that declare circle.com and mykobo.co as
-their home domains (57,505 and 12,817 trustlines). Even the `XRF` of the
-example above has a second contract from another issuer. A code alone does not
-identify an asset, and an issuer that is only viewable is easy to miss. Showing
-it next to the code, abbreviated or labelled as §3.0 allows, costs a few
-characters and makes a same-code asset visible.
+for assets named `XLM`, none of them the native asset. These counts include
+contracts whose instance is archived: on 11 December, 3 of the 7, 12 of the 14
+and 2 of the 3 were. Horizon does not list a contract for those assets, but a
+simulated call to each archived contract succeeded, with the contract listed
+for restoration, so a wallet can still be asked to sign a call to one. `EURC`
+has contracts for two widely held assets, from issuers that declare circle.com
+and mykobo.co as their home domains (57,505 and 12,817 trustlines). Even the
+`XRF` of the example above has a second contract from another issuer. A code
+alone does not identify an asset, and an issuer that is only viewable is easy
+to miss. Showing it next to the code, abbreviated or labelled as §3.0 allows,
+costs a few characters and makes a same-code asset visible.
 
 **Why English only?** Localized intents would multiply the curation work and
 complicate hardware-wallet storage. They would also need a review process for
@@ -1333,6 +1371,13 @@ governed before anyone has published a descriptor would hold the format back.
   the contract ID so that a host cannot relabel one asset as another. The check
   does not stop an issuer from choosing a well-known code, so §5.3 also
   requires the issuer to be displayed with the code.
+- **Text arguments.** A `string` argument is set by whoever built the
+  transaction and can hold any bytes. Rendered as it is, one with line breaks
+  could draw what looks like another labelled line under a described call. §3.0
+  therefore forbids a text value from introducing lines or fields. The rule
+  costs honest callers nothing: in the sample used for the formats question
+  (see Design Rationale), 53 of the 282 functions took text, and all 214 values
+  read were printable ASCII, the longest 205 bytes.
 - **Address substitution.** Labels from an address book or name service can be
   poisoned. The requirement to keep the full strkey viewable exists so a user
   can verify the counterparty independently of any label.
