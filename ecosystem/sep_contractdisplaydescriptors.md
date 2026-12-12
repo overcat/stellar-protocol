@@ -279,12 +279,9 @@ omitted field rather than an error.
 A format changes how the described view shows a value. The value itself MUST
 remain viewable in the raw view (§5.1).
 
-> **TODO (pre-submission draft):** this version defines six formats, `amount`,
-> `timestamp`, `duration`, `percent`, `bool` and `enum`, chosen from the
-> token-transfer, swap, lending and locking call shapes surveyed so far. Before
-> formal submission, survey deployed Soroban contracts for other parameter
-> kinds whose raw rendering misleads users (byte strings, …) and decide which,
-> if any, earn a format in v1.
+This version defines six formats: `amount`, `timestamp`, `duration`, `percent`,
+`bool` and `enum`. Design Rationale explains how they were chosen and which
+kinds of values were left without one.
 
 #### 3.0 Raw rendering
 
@@ -1039,14 +1036,27 @@ addressed in a later version or in a separate SEP.
   curator has to list each position up to a maximum of their choosing. A
   lending pool's `Vec<Request>` with up to four requests takes four sets of
   fields, for example. Elements beyond the maximum appear only in the raw view.
-  A per-element construct like ERC-7730's `[]` is deferred until
-  variable-length arguments prove common enough to justify it.
+  A per-element construct like ERC-7730's `[]` is deferred. Vectors themselves
+  are common: in the sample used for the formats question (see Design
+  Rationale), 112 of the 282 functions had a value in a vector, and for 32 of
+  them it was a token quantity. Most are short, though: of the 470 vectors in
+  the calls that were read, 406 had four elements or fewer, and the longest
+  had 26. Values that a format could serve but that sit in an `option` or in a
+  union case were rare (22 functions, 19 signers), and no function declared a
+  `map`.
 - **The token must be in the arguments.** An amount cannot use the `amount`
   format when its token is determined by contract instance state. Examples are
   a single-token staking contract that stores its token at construction, and a
   pool whose `swap` takes indices into its own token list. In practice the
   `transfer` sub-invocation in the authorization tree shows the real token and
-  amount.
+  amount. The case is frequent. Of the 126 functions in that sample that take a
+  token quantity, 41 authorized a token function for a token that was not in
+  their arguments, among them the most signed function of the sample (7,687
+  signers), and 22 more had no token contract anywhere in the call. For 39 the
+  token could be named: the call was itself a token function, or every token
+  moved below it was in the arguments. The other 24 authorized nothing below
+  the call, but a token contract was among the arguments or was the called
+  contract itself.
 - **English only.** `intent` and `label` are ASCII English and there is no
   localization mechanism. This is a cost for users who do not read English (see
   Design Rationale). Intent identifiers are an open item (see the TODO in §2).
@@ -1180,9 +1190,26 @@ Limitations.
 
 **Why so few formats?** A format is included only when showing the raw value of
 a parameter would mislead the user. `amount`, `timestamp`, `duration`,
-`percent`, `bool` and `enum` meet that criterion for the call shapes surveyed
-so far. The set is expected to grow, by the same criterion, as the survey in
-the §3 TODO is completed.
+`percent`, `bool` and `enum` meet that criterion. To look for others, every
+Wasm function called or authorized in the sample described under the Stellar
+Asset Contracts question below was followed down to the values it takes,
+through structs, tuples and vectors: 282 functions, signed by 9,545 addresses.
+Kinds were told apart by spec type and parameter name, so the counts are
+indicative.
+
+Most of what these functions take, besides addresses and the six kinds above,
+is best shown raw: identifiers, counters and similar integers such as `nonce`
+or `index` (61 functions), 32-byte digests and identifiers such as `hash` or
+`salt` (43), signatures (12) and other byte strings (34). Prices and price
+bounds come in each protocol's own fixed-point form, such as
+`sqrt_price_limit_x96` or a tick (45 functions, 320 signers), and no rule
+shared by these protocols turns them into a readable price. The kinds a format
+could serve are rare: a time in milliseconds (6 functions, 8 signers), a ledger
+sequence number like the `live_until_ledger` of `approve` (6 functions, 5
+signers), a 32-byte public key (8 functions, 49 signers), and a 32-byte address
+on another network, such as the recipient of a bridge transfer (5 functions, 13
+signers). None is common enough yet to define a format from, so this version
+adds none. These four are the candidates for a later version.
 
 **Why are symbols limited to printable ASCII?** The symbol is where a token
 names itself, and other scripts would bring confusable letters (a Cyrillic `С`
